@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.migration</groupId>
+  <artifactId>legacy-scan-tool</artifactId>
+  <version>1.0.0</version>
+  <packaging>jar</packaging>
+
+  <description>
+    Deterministic replacement for the LLM-executed legacy DAO scan/discovery
+    prose passes. Consumes zero LLM tokens for the passes it covers, and
+    emits the same scan-manifest.json contract downstream steps (GENERATE,
+    COMPILE, SEED, PHASE A-C) already expect.
+
+    LLM involvement is reduced to two residual surfaces, deliberately NOT
+    automated here because they require judgment this tool cannot safely
+    provide:
+      1. A dynamic-SQL value traced back to a ResourceBundle/Properties
+         lookup at a dynamically-computed key (see pass12/DynamicSqlAnalyzer)
+         - handed off for LLM-assisted resolution.
+      2. Pass 14 unknown DB-access libraries (matches none of the known
+         patterns) - flagged for MANUAL_REVIEW, never auto-classified.
+      3. Human-readable scan report narration from the structured JSON.
+  </description>
+
+  <properties>
+    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>17</maven.compiler.target>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <javaparser.version>3.26.2</javaparser.version>
+    <jackson.version>2.17.2</jackson.version>
+    <junit.version>5.10.3</junit.version>
+  </properties>
+
+  <dependencies>
+    <!-- AST parsing for deterministic Java source analysis (Pass 4, 8, 9, 11, 15) -->
+    <dependency>
+      <groupId>com.github.javaparser</groupId>
+      <artifactId>javaparser-symbol-solver-core</artifactId>
+      <version>${javaparser.version}</version>
+    </dependency>
+
+    <!-- JSON manifest emission -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+
+    <!-- XML mapper / hbm.xml / SqlMap.xml / Spring bean XML parsing (Pass 6,
+         ExternalSqlResolver) -->
+    <dependency>
+      <groupId>org.dom4j</groupId>
+      <artifactId>dom4j</artifactId>
+      <version>2.1.4</version>
+    </dependency>
+    <!-- dom4j's Node.selectNodes(String) XPath support (used by
+         ExternalSqlResolver.scanXmlFile) is backed by jaxen at runtime -
+         dom4j declares it as a transitive runtime dependency, but it is
+         declared explicitly here rather than relying silently on transitive
+         resolution, since XML scanning is inert (NoClassDefFoundError)
+         without it. -->
+    <dependency>
+      <groupId>jaxen</groupId>
+      <artifactId>jaxen</artifactId>
+      <version>1.1.6</version>
+    </dependency>
+
+    <!-- Encoding detection (Step E1) -->
+    <dependency>
+      <groupId>com.ibm.icu</groupId>
+      <artifactId>icu4j</artifactId>
+      <version>75.1</version>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>legacy-scan-tool</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals><goal>shade</goal></goals>
+            <configuration>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>com.migration.scan.cli.ScanCli</mainClass>
+                </transformer>
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

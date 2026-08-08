@@ -1,0 +1,73 @@
+<!-- Migration Contract Test Targets - appended by legacy-scan-tool -->
+<!-- Add inside existing <project> element -->
+
+<!-- Phase A: Oracle GREEN baseline -->
+<target name="test-migration-oracle"
+        description="Phase A - run migration contract tests against Oracle">
+    <property name="test.db" value="oracle"/>
+    <antcall target="-run-migration-tests"/>
+</target>
+
+<!-- Phase B + C: Azure SQL -->
+<target name="test-migration-azuresql"
+        description="Phase B/C - run migration contract tests against Azure SQL">
+    <property name="test.db" value="azuresql"/>
+    <antcall target="-run-migration-tests"/>
+</target>
+
+<!-- Internal: shared test runner (private target) -->
+<target name="-run-migration-tests">
+
+    <mkdir dir="build/test-classes"/>
+    <javac srcdir="src/test/java"
+           destdir="build/test-classes"
+           source="1.8" target="1.8"
+           includeantruntime="false">
+        <classpath>
+            <pathelement location="build/classes"/>
+            <fileset dir="WEB-INF/lib" includes="*.jar"/>
+            <fileset dir="test/lib" includes="*.jar"/>
+        </classpath>
+    </javac>
+
+    <copy todir="build/test-classes">
+        <fileset dir="src/test/resources" includes="**/*"/>
+    </copy>
+
+    <mkdir dir="build/test-reports"/>
+    <junit printsummary="yes" haltonfailure="no" fork="yes">
+        <sysproperty key="test.db" value="${test.db}"/>
+        <classpath>
+            <pathelement location="build/test-classes"/>
+            <pathelement location="build/classes"/>
+            <fileset dir="WEB-INF/lib" includes="*.jar"/>
+            <fileset dir="test/lib" includes="*.jar"/>
+        </classpath>
+        <formatter type="xml"/>
+        <batchtest todir="build/test-reports">
+            <fileset dir="build/test-classes">
+                <include name="migration/**/*MigrationContractTest.class"/>
+                <include name="migration/**/*SpringMigrationContractTest.class"/>
+            </fileset>
+        </batchtest>
+    </junit>
+
+    <junitreport todir="build/test-reports">
+        <fileset dir="build/test-reports" includes="TEST-*.xml"/>
+        <report format="frames" todir="build/migration-report"/>
+    </junitreport>
+    <echo>Migration test report: build/migration-report/index.html</echo>
+</target>
+
+<target name="check-test-config"
+        description="Verify connection properties before running tests">
+    <available file="src/test/resources/test-${test.db}.properties" property="props.exists"/>
+    <fail unless="props.exists" message="Missing: src/test/resources/test-${test.db}.properties"/>
+    <loadfile property="props.content" srcfile="src/test/resources/test-${test.db}.properties"/>
+    <fail message="Connection properties not filled in - still contains REPLACE_">
+        <condition>
+            <contains string="${props.content}" substring="REPLACE_"/>
+        </condition>
+    </fail>
+    <echo>Connection properties look configured for ${test.db}</echo>
+</target>
